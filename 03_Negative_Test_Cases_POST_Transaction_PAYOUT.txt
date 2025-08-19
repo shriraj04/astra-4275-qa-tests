@@ -1,0 +1,224 @@
+NEGATIVE TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections per test case; Gherkin-style steps; separator lines.
+
+================================================================================
+TC-ID: NEG-001 — Missing required field beneficiary_id
+Priority: High
+Pre-conditions:
+- None
+Test Data:
+- Payload without beneficiary_id
+Steps:
+- Given a payload omitting beneficiary_id
+- When POSTing to /transactions
+- Then 400 or 422 with error for beneficiary_id missing
+Expected Result:
+- Validation error with JSON pointer
+Post-conditions:
+- No DB writes
+Affected Tables:
+- none
+Tags:
+- Negative, Validation
+================================================================================
+TC-ID: NEG-002 — UAE payout without tx.payment_purpose
+Priority: High
+Pre-conditions:
+- UAE corridor
+Test Data:
+- payment_purpose missing
+Steps:
+- Given UAE payout without payment_purpose
+- When POSTing
+- Then 422 with message payment_purpose required for UAE
+Expected Result:
+- Request rejected
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Corridor
+================================================================================
+TC-ID: NEG-003 — Wrong casing for aux key
+Priority: Medium
+Pre-conditions:
+- Strict key enforcement
+Test Data:
+- tx.Remittance_Purpose instead of tx.remittance_purpose
+Steps:
+- Given payload with wrong-cased key
+- When POSTing
+- Then 422 unknown key (case-sensitive)
+Expected Result:
+- Reject wrong casing
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative
+================================================================================
+TC-ID: NEG-004 — Unexpected nesting under remitter.personal instead of participant
+Priority: Medium
+Pre-conditions:
+- Mapper expects participant
+Test Data:
+- remitter.personal.city set; participant absent
+Steps:
+- Given payload using personal block only
+- When POSTing
+- Then system either maps if supported or returns 422 mapping error
+Expected Result:
+- Deterministic behavior (map or reject)
+Post-conditions:
+- If accepted, remitter row created
+Affected Tables:
+- tx_participants (remitter)
+Tags:
+- Negative, Mapping
+================================================================================
+TC-ID: NEG-005 — Arrays where scalars expected (email)
+Priority: Medium
+Pre-conditions:
+- Schema validation on
+Test Data:
+- beneficiary.participant.email=["a@x.com","b@x.com"]
+Steps:
+- When POSTing
+- Then 422 type error: string expected
+Expected Result:
+- Reject arrays for scalar fields
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Type
+================================================================================
+TC-ID: NEG-006 — Invalid email format
+Priority: Medium
+Pre-conditions:
+- Email validator enabled
+Test Data:
+- email="john@@example..com"
+Steps:
+- When POSTing
+- Then 422 invalid email
+Expected Result:
+- Reject invalid email
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Format
+================================================================================
+TC-ID: NEG-007 — Invalid phone format
+Priority: Medium
+Pre-conditions:
+- E.164 validation
+Test Data:
+- mobile="0044-12345-abc"
+Steps:
+- When POSTing
+- Then 422 invalid mobile
+Expected Result:
+- Reject invalid phone
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Format
+================================================================================
+TC-ID: NEG-008 — DOB in the future
+Priority: Medium
+Pre-conditions:
+- Date validation
+Test Data:
+- date_of_birth=2100-01-01
+Steps:
+- When POSTing
+- Then 422 dob cannot be in the future
+Expected Result:
+- Reject future DOB
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Date
+================================================================================
+TC-ID: NEG-009 — Amount with excessive precision
+Priority: Medium
+Pre-conditions:
+- Amount scale max 2
+Test Data:
+- debit_amount=125.0000001
+Steps:
+- When POSTing
+- Then 422 invalid amount scale
+Expected Result:
+- Reject excessive precision
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Amount
+================================================================================
+TC-ID: NEG-010 — Currency code invalid
+Priority: Medium
+Pre-conditions:
+- ISO 4217 required
+Test Data:
+- debit_currency=USDX
+Steps:
+- When POSTing
+- Then 422 invalid currency code
+Expected Result:
+- Reject invalid code
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Negative, Format
+================================================================================
+TC-ID: NEG-011 — Empty strings vs null vs whitespace
+Priority: Medium
+Pre-conditions:
+- Pruning policy documented
+Test Data:
+- remittance_purpose="   "
+Steps:
+- When POSTing
+- Then either pruned or 422 blank not allowed depending on policy
+Expected Result:
+- Deterministic outcome
+Post-conditions:
+- None or pruned
+Affected Tables:
+- transactions
+Tags:
+- Negative, Pruning
+================================================================================
+TC-ID: NEG-012 — Duplicate keys with conflicting values
+Priority: Medium
+Pre-conditions:
+- JSON parser behavior
+Test Data:
+- Two remittance_purpose keys in body
+Steps:
+- When POSTing
+- Then 400 malformed or last-wins with warning
+Expected Result:
+- Deterministic handling; no hidden conflicts
+Post-conditions:
+- None if rejected
+Affected Tables:
+- none
+Tags:
+- Negative, Parser

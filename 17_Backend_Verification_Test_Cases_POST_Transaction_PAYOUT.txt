@@ -1,0 +1,287 @@
+BACKEND VERIFICATION TEST CASES — POST /transactions (PAYOUT)
+Format
+- Server-side verification: DB probes, logs/traces, outbound parity; separators.
+
+Scope
+- Verify DB persistence, idempotency store, logs/traces, and outbound parity to MNI/processor.
+- Adjust table/column names to your schema.
+
+Assumptions (TBC)
+- transactions, tx_participants, idempotency_store, integration_outbox (or equivalents).
+
+================================================================================
+TC-ID: BE-001 — Transactions row created on happy path
+Priority: High
+Pre-conditions:
+- 201 response with transaction_id=T
+Test Data:
+- Typical payload (non-UAE)
+Steps:
+- Query transactions WHERE id=T; verify beneficiary_id, debit/credit currency/amount, reason_code
+- Verify remittance_purpose present; payment_purpose absent for non-UAE
+Expected Result:
+- One row; values match; status in (pending, created)
+Affected Tables:
+- transactions
+Tags:
+- Backend, DB
+================================================================================
+TC-ID: BE-002 — tx_participants rows created for remitter and beneficiary
+Priority: High
+Pre-conditions:
+- Payload includes both participant objects
+Steps:
+- SELECT * FROM tx_participants WHERE transaction_id=T ORDER BY role
+- Verify role='remitter' and role='beneficiary'; mapping correct per role
+Expected Result:
+- Two rows with mapped columns; non-empty only
+Affected Tables:
+- tx_participants
+Tags:
+- Backend, Mapping
+================================================================================
+TC-ID: BE-003 — UAE payment_purpose persisted
+Priority: High
+Pre-conditions:
+- UAE corridor test
+Steps:
+- SELECT payment_purpose FROM transactions WHERE id=T
+Expected Result:
+- Non-NULL; equals request
+Affected Tables:
+- transactions
+Tags:
+- Backend, Corridor
+================================================================================
+TC-ID: BE-004 — Corridor bank codes persisted
+Priority: High
+Pre-conditions:
+- Corridor-specific tests (IN/US/AU/MX)
+Steps:
+- If JSON column: SELECT bank_additional_details->>code fields
+- Else: SELECT ifsc_code/aba_code/bsb_code/clabe_code columns
+Expected Result:
+- Only relevant code non-NULL
+Affected Tables:
+- tx_participants
+Tags:
+- Backend, Corridor
+================================================================================
+TC-ID: BE-005 — Non-empty policy — blanks not stored
+Priority: Medium
+Pre-conditions:
+- Payload had empty/whitespace values
+Steps:
+- Check corresponding columns are NULL (or absent in JSON)
+Expected Result:
+- Empties pruned
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Backend, Pruning
+================================================================================
+TC-ID: BE-006 — Unknown keys not persisted
+Priority: High
+Pre-conditions:
+- Strict or lenient mode
+Steps:
+- Inspect JSON/columns for unknown fields
+Expected Result:
+- Strict: request rejected; Lenient: unknowns not stored
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Backend, Strictness
+================================================================================
+TC-ID: BE-007 — Idempotency record created and linked
+Priority: High
+Pre-conditions:
+- Idempotency-Key header present
+Steps:
+- SELECT idempotency_key, request_hash, response_code, transaction_id FROM idempotency_store WHERE idempotency_key=K
+- Verify transaction_id=T and response_code=201
+Expected Result:
+- Exactly one record linked to T
+Affected Tables:
+- idempotency_store, transactions
+Tags:
+- Backend, Idempotency
+================================================================================
+TC-ID: BE-008 — Idempotency replay returns same response without new rows
+Priority: High
+Pre-conditions:
+- Second POST with same key and identical body
+Steps:
+- Compare transactions count before/after; ensure no duplicate
+Expected Result:
+- No duplicates
+Affected Tables:
+- transactions, idempotency_store
+Tags:
+- Backend, Idempotency
+================================================================================
+TC-ID: BE-009 — Idempotency conflict on same key different body
+Priority: High
+Pre-conditions:
+- Same key with modified body
+Steps:
+- Verify 409/422 and store shows mismatch or block
+Expected Result:
+- No new transaction; conflict logged
+Affected Tables:
+- idempotency_store, transactions
+Tags:
+- Backend, Idempotency
+================================================================================
+TC-ID: BE-010 — No partial writes on validation failure (atomicity)
+Priority: High
+Pre-conditions:
+- Payload triggers 422
+Steps:
+- Verify no transactions for correlation_id=C; no participants for missing transaction
+Expected Result:
+- Zero rows written
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Backend, Consistency
+================================================================================
+TC-ID: BE-011 — Audit fields captured
+Priority: Medium
+Pre-conditions:
+- Auth subject; correlation header
+Steps:
+- SELECT created_at, created_by, source_system, correlation_id FROM transactions WHERE id=T
+Expected Result:
+- created_at timely; created_by subject; source_system MYM/MNet; correlation echoes header
+Affected Tables:
+- transactions
+Tags:
+- Backend, Audit
+================================================================================
+TC-ID: BE-012 — Outbound parity to MNI equals validated payload minus pruned empties
+Priority: High
+Pre-conditions:
+- Outbox/logs capture outbound body
+Steps:
+- SELECT body FROM integration_outbox WHERE transaction_id=T AND destination='MNI' ORDER BY created_at DESC LIMIT 1
+- Compare additional_details to validated request
+Expected Result:
+- Parity confirmed; unknown keys not forwarded
+Affected Tables:
+- integration_outbox
+Tags:
+- Backend, Routing
+================================================================================
+TC-ID: BE-013 — Processor routing not client-controlled
+Priority: Medium
+Pre-conditions:
+- Client attempted to set processor field
+Steps:
+- Ensure no processor selection stored from client input; routing metadata derived server-side
+Expected Result:
+- No client influence
+Affected Tables:
+- integration_outbox/logs
+Tags:
+- Backend, Security
+================================================================================
+TC-ID: BE-014 — PII redaction in logs/errors
+Priority: High
+Pre-conditions:
+- Intentional 422 response
+Steps:
+- Query logs by correlation_id=C; confirm id_number/email/mobile/address/DOB masked
+Expected Result:
+- No raw PII in logs/errors
+Affected:
+- logs
+Tags:
+- Backend, Privacy
+================================================================================
+TC-ID: BE-015 — Rate-limits and 429 do not create rows
+Priority: Medium
+Pre-conditions:
+- Trigger 429
+Steps:
+- Check transactions count unchanged; idempotency store unchanged
+Expected Result:
+- No writes under throttle
+Affected Tables:
+- transactions, idempotency_store
+Tags:
+- Backend, Limits
+================================================================================
+TC-ID: BE-016 — Circuit breaker fast-fail path has no writes
+Priority: Medium
+Pre-conditions:
+- CB open
+Steps:
+- Verify 503 with Retry-After; no new transactions or outbox entries
+Expected Result:
+- No writes
+Affected Tables:
+- transactions, integration_outbox
+Tags:
+- Backend, Resilience
+================================================================================
+TC-ID: BE-017 — CLABE/ABA checksum validation persists error state
+Priority: Medium
+Pre-conditions:
+- Invalid code submitted
+Steps:
+- Confirm 422 and no tx_participants row written; optionally error audit stored
+Expected Result:
+- No invalid bank codes stored
+Affected Tables:
+- tx_participants, validation_audit (if any)
+Tags:
+- Backend, Validation
+================================================================================
+TC-ID: BE-018 — Versioning — api_version stored and affects mapping
+Priority: Low
+Pre-conditions:
+- v0 vs v1 requests
+Steps:
+- Verify transactions.api_version set; participant vs personal alias mapping per version flag
+Expected Result:
+- Version captured; behavior consistent
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Backend, Versioning
+================================================================================
+TC-ID: BE-019 — Foreign key integrity between transactions and tx_participants
+Priority: Medium
+Pre-conditions:
+- Existing transaction T
+Steps:
+- Confirm FK exists; test ON DELETE behavior as documented
+Expected Result:
+- Constraints enforced
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Backend, Integrity
+================================================================================
+TC-ID: BE-020 — Sanitization: disallow control characters
+Priority: Low
+Pre-conditions:
+- Input with control chars
+Steps:
+- Inspect stored values for control chars; verify normalized/removed
+Expected Result:
+- Clean data
+Affected Tables:
+- tx_participants
+Tags:
+- Backend, Hygiene
+
+================================================================================
+Reference SQL / Probes (adjust names)
+- Find transaction by correlation id: SELECT id FROM transactions WHERE correlation_id=C;
+- Count participants by role: SELECT role, COUNT(*) FROM tx_participants WHERE transaction_id=T GROUP BY role;
+- Check pruned NULLs: SELECT city, address, state, zipcode FROM tx_participants WHERE transaction_id=T AND role='beneficiary';
+- Idempotency record: SELECT * FROM idempotency_store WHERE idempotency_key=K;
+- Outbound body to MNI: SELECT body FROM integration_outbox WHERE transaction_id=T AND destination='MNI' ORDER BY created_at DESC LIMIT 1;
+- Latest error for correlation id: SELECT level, message FROM app_logs WHERE correlation_id=C ORDER BY ts DESC LIMIT 20;

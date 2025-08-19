@@ -1,0 +1,216 @@
+PAYLOAD PERMUTATIONS — POST /transactions (PAYOUT)
+Format
+- Each payload labeled; expected outcome stated; separators.
+
+================================================================================
+Label: Minimal Valid (non-UAE)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125.00",
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "additional_details": {
+    "tx": { "remittance_purpose": "Goods trade" }
+  }
+}
+Expected:
+- 201 Created; only remittance_purpose forwarded; no tx_participants rows if no participant data
+
+================================================================================
+Label: Typical Payload
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125",
+  "credit_amount": "90",
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "payment_reference": "test",
+  "additional_details": {
+    "tx": { "remittance_purpose": "Goods trade" },
+    "remitter": {
+      "participant": {
+        "city": "Miami",
+        "address": "Florida",
+        "state": "FL",
+        "zipcode": "9001",
+        "date_of_birth": "2001-02-19",
+        "id_type": "IDT001-Passport",
+        "id_number": "9005577",
+        "source_of_funds": "SOF001-Investment"
+      }
+    },
+    "beneficiary": {
+      "participant": {
+        "email": "johnappleseed+orders@gmail.com",
+        "mobile": "+1201998811",
+        "id_type": "IDT002-Voter ID",
+        "id_number": "98877455",
+        "zipcode": "200122",
+        "city": "Texas",
+        "address": "Houston",
+        "state": "TX",
+        "industry_id": "237-Miners",
+        "relationship": "RS001-Brother"
+      }
+    }
+  }
+}
+Expected:
+- 201; two tx_participants rows; pruned empties
+
+================================================================================
+Label: Maximal Optional
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125.00",
+  "credit_amount": "90.00",
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "payment_reference": "max-test",
+  "additional_details": {
+    "tx": {
+      "remittance_purpose": "Invoice #12345 settlement"
+    },
+    "remitter": {"participant": {"city": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "address": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "state": "CA", "zipcode": "94016", "date_of_birth": "1980-12-31", "id_type": "IDT001-Passport", "id_number": "A1234567", "source_of_funds": "SOF002-Salary"}},
+    "beneficiary": {"participant": {"email": "user+max@example.com", "mobile": "+442071838750", "id_type": "IDT002-Voter ID", "id_number": "B7654321", "zipcode": "SW1A 1AA", "city": "London", "address": "10 Downing St", "state": "LND", "industry_id": "101-IT Services", "relationship": "RS010-Spouse"}}
+  }
+}
+Expected:
+- 201; all fields stored; strings trimmed
+
+================================================================================
+Label: UAE Corridor (requires payment_purpose)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125.00",
+  "credit_currency": "AED",
+  "reason_code": "SAL999",
+  "additional_details": {
+    "tx": {"remittance_purpose": "Family support", "payment_purpose": "For internal use"}
+  }
+}
+Expected:
+- 201; transactions.payment_purpose set
+
+================================================================================
+Label: India Corridor (IFSC)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "100.00",
+  "credit_currency": "INR",
+  "reason_code": "TRF001",
+  "additional_details": {
+    "tx": {"remittance_purpose": "Goods trade"},
+    "beneficiary": {"bank": {"ifsc_code": "HDFC0001234"}}
+  }
+}
+Expected:
+- 201; only ifsc_code under bank additional_details
+
+================================================================================
+Label: USA Corridor (ABA)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "GBP",
+  "debit_amount": "100.00",
+  "credit_currency": "USD",
+  "reason_code": "TRF002",
+  "additional_details": {"tx": {"remittance_purpose": "Salary"}, "beneficiary": {"bank": {"aba_code": "021000021"}}}
+}
+Expected:
+- 201; only aba_code
+
+================================================================================
+Label: Australia Corridor (BSB)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "100.00",
+  "credit_currency": "AUD",
+  "reason_code": "TRF003",
+  "additional_details": {"tx": {"remittance_purpose": "Salary"}, "beneficiary": {"bank": {"bsb_code": "062000"}}}
+}
+Expected:
+- 201; only bsb_code
+
+================================================================================
+Label: Mexico Corridor (CLABE)
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "100.00",
+  "credit_currency": "MXN",
+  "reason_code": "TRF004",
+  "additional_details": {"tx": {"remittance_purpose": "Salary"}, "beneficiary": {"bank": {"clabe_code": "002010077777777771"}}}
+}
+Expected:
+- 201; only clabe_code
+
+================================================================================
+Label: Error — Unknown aux key
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125.00",
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "additional_details": {"tx": {"remittance_purpose": "x"}, "beneficiary": {"personal": {"unknown": "x"}}}
+}
+Expected:
+- 422 unknown key with JSON pointer
+
+================================================================================
+Label: Error — Empty values
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "125.00",
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "additional_details": {"tx": {"remittance_purpose": "   "}}
+}
+Expected:
+- Either pruned (if allowed) or 422 blank not allowed
+
+================================================================================
+Label: Error — Type mismatch
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": ["125.00"],
+  "credit_currency": "GBP",
+  "reason_code": "SAL999",
+  "additional_details": {"tx": {"remittance_purpose": "Goods trade"}}
+}
+Expected:
+- 422 type error for debit_amount
+
+================================================================================
+Label: Error — Corridor mismatch bank code
+Payload:
+{
+  "beneficiary_id": "290",
+  "debit_currency": "USD",
+  "debit_amount": "100.00",
+  "credit_currency": "MXN",
+  "reason_code": "TRF004",
+  "additional_details": {"tx": {"remittance_purpose": "Salary"}, "beneficiary": {"bank": {"aba_code": "021000021"}}}
+}
+Expected:
+- 422 corridor/bank code mismatch

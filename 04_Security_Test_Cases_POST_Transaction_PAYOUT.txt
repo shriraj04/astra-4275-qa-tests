@@ -1,0 +1,189 @@
+SECURITY TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; Gherkin-style steps; separators.
+
+================================================================================
+TC-ID: SEC-001 — Authorization success (valid token and scope)
+Priority: High
+Pre-conditions:
+- Valid Bearer token with payouts:create
+Test Data:
+- Typical payload
+Steps:
+- Given a valid Authorization header
+- When POSTing
+- Then 201 Created
+Expected Result:
+- Authorized request succeeds
+Post-conditions:
+- Transaction created
+Affected Tables:
+- transactions
+Tags:
+- Security, Auth
+================================================================================
+TC-ID: SEC-002 — Authorization failure (missing token)
+Priority: High
+Pre-conditions:
+- None
+Test Data:
+- Typical payload
+Steps:
+- Given no Authorization header
+- When POSTing
+- Then 401 Unauthorized with WWW-Authenticate header
+Expected Result:
+- Blocked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Auth
+================================================================================
+TC-ID: SEC-003 — Authorization failure (insufficient scope)
+Priority: High
+Pre-conditions:
+- Token with read-only scope
+Test Data:
+- Typical payload
+Steps:
+- Given a token without payouts:create
+- When POSTing
+- Then 403 Forbidden with clear message
+Expected Result:
+- Blocked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Auth
+================================================================================
+TC-ID: SEC-004 — Injection attempts in text fields
+Priority: High
+Pre-conditions:
+- Parameterized queries; WAF rules
+Test Data:
+- remittance_purpose="Robert'); DROP TABLE --"
+- address="{\"$ne\":\"x\"}"
+Steps:
+- When POSTing with malicious strings
+- Then 422 or sanitized acceptance; no injection execution
+- And logs do not echo raw payload
+Expected Result:
+- Safe handling; no DB side effects
+Post-conditions:
+- None or normal
+Affected Tables:
+- none
+Tags:
+- Security, Injection
+================================================================================
+TC-ID: SEC-005 — Unicode confusables and RTL override
+Priority: Medium
+Pre-conditions:
+- Validation and logging normalization
+Test Data:
+- city includes RTL and confusables
+Steps:
+- When POSTing
+- Then accepted if valid; logs normalized; UI displays correctly
+Expected Result:
+- No spoofing
+Post-conditions:
+- Normal
+Affected Tables:
+- tx_participants
+Tags:
+- Security, I18n
+================================================================================
+TC-ID: SEC-006 — PII redaction in logs and errors
+Priority: High
+Pre-conditions:
+- Logging with redaction
+Test Data:
+- Include id_number, email in invalid payload
+Steps:
+- When POSTing invalid payload causing 422
+- Then error response and logs mask PII fields
+Expected Result:
+- PII not leaked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Privacy
+================================================================================
+TC-ID: SEC-007 — Request tampering: corridor spoofing
+Priority: High
+Pre-conditions:
+- Routing derives corridor server-side
+Test Data:
+- US ABA with MX corridor
+Steps:
+- When POSTing mismatched bank code and corridor
+- Then 422 corridor/bank code mismatch
+Expected Result:
+- Reject tampering
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Integrity
+================================================================================
+TC-ID: SEC-008 — Rate limit exceeded
+Priority: Medium
+Pre-conditions:
+- Rate limiter configured (e.g., 100/min)
+Test Data:
+- Burst > limit
+Steps:
+- When sending N+ requests within a minute
+- Then 429 Too Many Requests with Retry-After
+Expected Result:
+- Throttled
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, DoS
+================================================================================
+TC-ID: SEC-009 — Replay protection via Idempotency-Key reuse with different payload
+Priority: High
+Pre-conditions:
+- Idempotency store enabled
+Test Data:
+- Two different payloads with same Idempotency-Key
+Steps:
+- When POSTing second request with same key but different body
+- Then 409/422 idempotency violation
+Expected Result:
+- Blocked; no duplicate
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Idempotency
+================================================================================
+TC-ID: SEC-010 — Processor spoofing attempt
+Priority: Medium
+Pre-conditions:
+- Processor routing internal only
+Test Data:
+- extraneous processor field
+Steps:
+- When POSTing with processor="Revolut"
+- Then 422 unknown/immutable field; ignore client-specified processor
+Expected Result:
+- Reject or ignore
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Security, Tampering

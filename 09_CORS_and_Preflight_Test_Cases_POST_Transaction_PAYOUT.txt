@@ -1,0 +1,118 @@
+CORS & PREFLIGHT TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; browser preflight focus; separators.
+
+================================================================================
+TC-ID: CORS-001 — OPTIONS preflight success for allowed origin
+Priority: Medium
+Pre-conditions:
+- CORS enabled; Allowed origins include https://merchant.example
+Test Data:
+- Origin=https://merchant.example
+- Access-Control-Request-Method=POST
+- Access-Control-Request-Headers=Authorization, Content-Type, Idempotency-Key, X-Correlation-ID
+Steps:
+- Given a browser sends OPTIONS preflight with above headers
+- When the server responds
+- Then status 204/200; Access-Control-Allow-Origin=https://merchant.example
+- And Access-Control-Allow-Methods includes POST, OPTIONS
+- And Access-Control-Allow-Headers includes Authorization, Content-Type, Accept, Idempotency-Key, X-Correlation-ID, Content-Encoding
+- And Access-Control-Max-Age set (>300)
+Expected Result:
+- Preflight passes; subsequent POST allowed
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- CORS, Preflight
+================================================================================
+TC-ID: CORS-002 — OPTIONS preflight failure for disallowed origin
+Priority: Medium
+Pre-conditions:
+- Origin not in allowlist
+Test Data:
+- Origin=https://evil.example
+Steps:
+- When sending preflight from disallowed origin
+- Then response has no ACAO header or 403 per policy
+Expected Result:
+- Preflight blocked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- CORS, Security
+================================================================================
+TC-ID: CORS-003 — Reject disallowed request headers
+Priority: Medium
+Pre-conditions:
+- Only documented headers allowed
+Test Data:
+- Access-Control-Request-Headers includes X-Admin-Override
+Steps:
+- When sending preflight with disallowed header
+- Then 400/403 and header not echoed
+Expected Result:
+- Blocked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- CORS
+================================================================================
+TC-ID: CORS-004 — Credentials mode handling
+Priority: Low
+Pre-conditions:
+- Access-Control-Allow-Credentials configured
+Test Data:
+- withCredentials=true; Origin allowed
+Steps:
+- When preflight includes credentials
+- Then ACAO is explicit origin (not *) and AC-Allow-Credentials=true
+Expected Result:
+- Correct credentials behavior
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- CORS
+================================================================================
+TC-ID: CORS-005 — POST with CORS headers succeeds end-to-end
+Priority: Medium
+Pre-conditions:
+- Same as CORS-001
+Test Data:
+- Typical payload; browser fetch with proper headers
+Steps:
+- When posting after a successful preflight
+- Then 201 Created and response includes ACAO header
+Expected Result:
+- Success
+Post-conditions:
+- Transaction created
+Affected Tables:
+- transactions
+Tags:
+- CORS, Functional
+================================================================================
+TC-ID: CORS-006 — Bad preflight method
+Priority: Low
+Pre-conditions:
+- None
+Test Data:
+- Access-Control-Request-Method=PUT (not allowed)
+Steps:
+- When sending preflight for PUT
+- Then 405/403; methods limited to POST
+Expected Result:
+- Blocked
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- CORS

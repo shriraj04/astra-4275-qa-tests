@@ -1,0 +1,89 @@
+VERSIONING & BACKWARD COMPATIBILITY — POST /transactions (PAYOUT)
+Format
+- Consistent sections; version flags; deprecation; separators.
+
+================================================================================
+TC-ID: VER-001 — Default API version header applied
+Priority: Medium
+Pre-conditions:
+- Server defaults to v1 when no header provided
+Test Data:
+- Missing X-API-Version
+Steps:
+- When POSTing without version header
+- Then behavior aligns with v1 semantics (participant object required; personal alias not used)
+Expected Result:
+- v1 behavior; version stored
+Tags:
+- Versioning
+================================================================================
+TC-ID: VER-002 — Explicit v1 header
+Priority: Medium
+Pre-conditions:
+- X-API-Version: v1
+Steps:
+- When POSTing with v1
+- Then same as default; ensure no legacy alias mapping executed
+Expected Result:
+- v1 confirmed
+Tags:
+- Versioning
+================================================================================
+TC-ID: VER-003 — Legacy v0 behavior behind flag
+Priority: High
+Pre-conditions:
+- Feature flag enable_v0_alias=true
+Test Data:
+- Payload using personal alias instead of participant
+Steps:
+- When POSTing with X-API-Version: v0 and flag on
+- Then server maps legacy fields to participant or rejects unknowns per policy
+Expected Result:
+- Compatible mapping or documented 422
+Tags:
+- Versioning, BackCompat
+================================================================================
+TC-ID: VER-004 — v0 request with flag OFF
+Priority: Medium
+Pre-conditions:
+- Flag disabled
+Steps:
+- When POSTing with X-API-Version: v0
+- Then 400/426 with deprecation guidance in headers (Deprecation, Sunset, Link)
+Expected Result:
+- Clear deprecation path
+Tags:
+- Versioning, Deprecation
+================================================================================
+TC-ID: VER-005 — Response headers include version
+Priority: Low
+Pre-conditions:
+- Any request
+Steps:
+- Inspect response: X-API-Version or Content-Version present
+Expected Result:
+- Version echoed back
+Tags:
+- Versioning, Headers
+================================================================================
+TC-ID: VER-006 — Contract tests locked in CI
+Priority: Low
+Pre-conditions:
+- Contract fixtures for v1
+Steps:
+- Run CI test suite; ensure schema changes fail builds unless explicitly versioned
+Expected Result:
+- Safe evolution
+Tags:
+- Versioning, CI
+================================================================================
+TC-ID: VER-007 — Additive fields in v1 do not break v0 clients
+Priority: Medium
+Pre-conditions:
+- New optional field in additional_details.tx
+Steps:
+- Ensure v1 accepts; v0 (if enabled) ignores safely
+Expected Result:
+- Backward compatible
+Tags:
+- Versioning

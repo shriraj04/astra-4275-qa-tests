@@ -1,0 +1,184 @@
+BOUNDARY & EDGE CASE TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; edge conditions; separators.
+
+================================================================================
+TC-ID: BND-001 — Min length strings (1 char) for city/state/address
+Priority: Medium
+Pre-conditions:
+- Validation enabled
+Test Data:
+- city="A", state="B", address="C"
+Steps:
+- When POSTing
+- Then accepted if >=1 char after trim
+Expected Result:
+- Accepted; trimmed
+Post-conditions:
+- Persisted
+Affected Tables:
+- tx_participants
+Tags:
+- Boundary
+================================================================================
+TC-ID: BND-002 — Max length strings for each field
+Priority: Medium
+Pre-conditions:
+- Limits enforced
+Test Data:
+- address 256 chars, city 128, state 64, email 254, id_number 64
+Steps:
+- When POSTing
+- Then accepted; lengths capped
+Expected Result:
+- Accepted within limits
+Post-conditions:
+- Persisted
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Boundary
+================================================================================
+TC-ID: BND-003 — Unicode, emoji, non-Latin in address
+Priority: Medium
+Pre-conditions:
+- UTF-8 end-to-end
+Test Data:
+- address with 漢字😊العربية
+Steps:
+- When POSTing
+- Then accepted and preserved; logs safe
+Expected Result:
+- Lossless storage/forwarding
+Post-conditions:
+- Persisted
+Affected Tables:
+- tx_participants
+Tags:
+- Boundary, I18n
+================================================================================
+TC-ID: BND-004 — Leading/trailing spaces trimmed
+Priority: Low
+Pre-conditions:
+- Normalization enabled
+Test Data:
+- city="  Miami  "
+Steps:
+- When POSTing
+- Then values trimmed before validation/persist
+Expected Result:
+- Trimmed
+Post-conditions:
+- Persisted trimmed
+Affected Tables:
+- tx_participants
+Tags:
+- Boundary, Normalization
+================================================================================
+TC-ID: BND-005 — DOB leap day handling
+Priority: Medium
+Pre-conditions:
+- Date parser supports leap years
+Test Data:
+- 2000-02-29 (valid), 1900-02-29 (invalid)
+Steps:
+- When POSTing
+- Then 2000-02-29 accepted; 1900-02-29 rejected
+Expected Result:
+- Correct handling
+Post-conditions:
+- Persisted/Rejected
+Affected Tables:
+- tx_participants
+Tags:
+- Boundary, Date
+================================================================================
+TC-ID: BND-006 — Smallest non-zero and zero amount
+Priority: Medium
+Pre-conditions:
+- Scale 2
+Test Data:
+- 0.01 and 0.00
+Steps:
+- When POSTing
+- Then 0.01 accepted; 0.00 either rejected or allowed based on policy
+Expected Result:
+- Documented behavior
+Post-conditions:
+- Persisted or rejected
+Affected Tables:
+- transactions
+Tags:
+- Boundary, Amount
+================================================================================
+TC-ID: BND-007 — Negative amounts rejected
+Priority: High
+Pre-conditions:
+- Validation enabled
+Test Data:
+- -1.00
+Steps:
+- When POSTing
+- Then 422 negative amount
+Expected Result:
+- Reject
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Boundary, Amount
+================================================================================
+TC-ID: BND-008 — Mixed encodings and BOM handling
+Priority: Low
+Pre-conditions:
+- JSON parser supports BOM
+Test Data:
+- Payload with UTF-8 BOM
+Steps:
+- When POSTing
+- Then accepted; no stray chars
+Expected Result:
+- Success
+Post-conditions:
+- Normal
+Affected Tables:
+- n/a
+Tags:
+- Boundary, Encoding
+================================================================================
+TC-ID: BND-009 — Whitespace-only values pruned
+Priority: Medium
+Pre-conditions:
+- Pruning on
+Test Data:
+- address="   "
+Steps:
+- When POSTing
+- Then key omitted in forward and DB null
+Expected Result:
+- Pruned
+Post-conditions:
+- Null
+Affected Tables:
+- tx_participants
+Tags:
+- Boundary, Pruning
+================================================================================
+TC-ID: BND-010 — CLABE length boundary fail
+Priority: Medium
+Pre-conditions:
+- CLABE length 18
+Test Data:
+- 19-digit CLABE
+Steps:
+- When POSTing
+- Then 422 invalid length
+Expected Result:
+- Reject
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Boundary, Corridor

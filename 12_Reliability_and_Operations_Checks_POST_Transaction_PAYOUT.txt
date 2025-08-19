@@ -1,0 +1,140 @@
+RELIABILITY & OPERATIONS CHECKS — POST /transactions (PAYOUT)
+Format
+- Test cases followed by checklists; separators.
+
+================================================================================
+TC-ID: REL-001 — Idempotent retries after 500 from downstream
+Priority: High
+Pre-conditions:
+- Idempotency store; retry policy with exponential backoff
+Test Data:
+- Same Idempotency-Key across 3 retries; induce 500 once
+Steps:
+- Given first attempt fails with 500 transient
+- When retrying with same key
+- Then final attempt returns 201 and only one transaction exists
+Expected Result:
+- Exactly-once semantics
+Post-conditions:
+- Single row in transactions; audit shows retries
+Affected Tables:
+- transactions
+Tags:
+- Reliability, Idempotency
+================================================================================
+TC-ID: REL-002 — Network timeout handling
+Priority: High
+Pre-conditions:
+- Downstream delay > client timeout
+Test Data:
+- Typical payload
+Steps:
+- When downstream exceeds timeout
+- Then server returns 504/502 per policy; safe to retry with same idempotency key
+Expected Result:
+- Clear error and guidance
+Post-conditions:
+- None or queued
+Affected Tables:
+- n/a
+Tags:
+- Reliability
+================================================================================
+TC-ID: REL-003 — Circuit breaker opens under sustained failures
+Priority: Medium
+Pre-conditions:
+- CB thresholds configured
+Test Data:
+- 10 consecutive failures
+Steps:
+- When posting causing persistent failures
+- Then breaker opens; subsequent calls fail fast with 503 and Retry-After
+Expected Result:
+- Self-protection
+Post-conditions:
+- Normal when recovered
+Affected Tables:
+- n/a
+Tags:
+- Resilience
+================================================================================
+TC-ID: REL-004 — Dead-letter handling for poison messages (async path)
+Priority: Medium
+Pre-conditions:
+- Async queue integration enabled
+Test Data:
+- Payload that always fails validation downstream
+Steps:
+- When enqueued and retried N times
+- Then message moved to DLQ with metadata and redacted body
+Expected Result:
+- No infinite retries
+Post-conditions:
+- DLQ item exists
+Affected Tables:
+- n/a
+Tags:
+- Operations
+================================================================================
+TC-ID: REL-005 — Observability: structured logs and redaction
+Priority: High
+Pre-conditions:
+- Logging/Tracing/Metric systems configured
+Test Data:
+- Typical payload
+Steps:
+- When POSTing
+- Then logs include correlation_id, idempotency_key hash, route, status, duration; PII fields masked
+Expected Result:
+- Compliant logging
+Post-conditions:
+- Logs stored
+Affected Tables:
+- n/a
+Tags:
+- Observability
+================================================================================
+TC-ID: REL-006 — Metrics and alerts: error budgets and SLOs
+Priority: Medium
+Pre-conditions:
+- SLO defined
+Test Data:
+- Load to cross error threshold
+Steps:
+- When failures exceed threshold
+- Then alerts fire; dashboards show elevated p95 latency
+Expected Result:
+- Ops visibility
+Post-conditions:
+- Alerts
+Affected Tables:
+- n/a
+Tags:
+- Operations, Performance
+
+================================================================================
+Checklists
+
+Performance & Capacity
+- Define SLOs: availability, latency (p50/p95/p99), throughput.
+- Load profiles: steady-state, peak, burst. Run load tests with varying payload sizes.
+- DB capacity: index on (transaction_id, role) in tx_participants; connection pooling.
+
+Security & Privacy
+- PII redaction in logs and errors; secrets not logged.
+- Tokens rotated; scopes minimal.
+- Rate limits per tenant and IP; 429 behavior with Retry-After.
+
+Idempotency & Retries
+- Stable hashing of body for idempotency; reject different body with same key.
+- Exponential backoff with jitter; max attempts.
+- Idempotency record TTLs and cleanup.
+
+Observability
+- Correlation-ID propagated to MNI and back; trace spans for each hop.
+- Metrics: request_count, error_count, latency, downstream_latency, prune_count.
+- Dashboards and runbooks documented.
+
+Versioning
+- Document changes; deprecation windows; compatibility tests in CI.
+- Feature flags for additive fields; migration playbooks.

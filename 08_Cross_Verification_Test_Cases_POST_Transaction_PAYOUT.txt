@@ -1,0 +1,148 @@
+CROSS-VERIFICATION TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; cross-field and downstream parity; separators.
+
+================================================================================
+TC-ID: XVER-001 — Address coherence city/state/zipcode
+Priority: Medium
+Pre-conditions:
+- Optional address validation service
+Test Data:
+- Coherent vs incoherent combos
+Steps:
+- When POSTing
+- Then incoherent combos flagged or accepted per policy; log warnings
+Expected Result:
+- Deterministic policy applied
+Post-conditions:
+- Persisted or rejected
+Affected Tables:
+- tx_participants
+Tags:
+- Cross-Verification
+================================================================================
+TC-ID: XVER-002 — id_type required when id_number present
+Priority: High
+Pre-conditions:
+- Rule enforced
+Test Data:
+- id_number provided without id_type
+Steps:
+- When POSTing
+- Then 422 id_type required when id_number is present
+Expected Result:
+- Reject
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Cross-Verification, Validation
+================================================================================
+TC-ID: XVER-003 — Country↔bank code validity
+Priority: High
+Pre-conditions:
+- Corridor detection available
+Test Data:
+- ABA with US; IFSC with IN; negative mismatches
+Steps:
+- When POSTing
+- Then matching combos accepted; mismatches rejected
+Expected Result:
+- Correct enforcement
+Post-conditions:
+- Persisted or rejected
+Affected Tables:
+- tx_participants
+Tags:
+- Cross-Verification, Corridor
+================================================================================
+TC-ID: XVER-004 — DB audit fields populated
+Priority: Medium
+Pre-conditions:
+- created_at, created_by, source_system
+Test Data:
+- Valid payload
+Steps:
+- When POSTing
+- Then transactions.created_at/by set; source_system=MYM or MNet; correlation_id captured
+Expected Result:
+- Audited
+Post-conditions:
+- Persisted
+Affected Tables:
+- transactions
+Tags:
+- Cross-Verification, Audit
+================================================================================
+TC-ID: XVER-005 — Downstream parity to MNI equals validated payload minus pruned empties
+Priority: High
+Pre-conditions:
+- Capture outbound to MNI
+Test Data:
+- Payload with several optional fields empty
+Steps:
+- When POSTing
+- Then outbound additional_details matches inputs for non-empty fields
+Expected Result:
+- Parity confirmed
+Post-conditions:
+- None
+Affected Tables:
+- n/a
+Tags:
+- Cross-Verification, Routing
+================================================================================
+TC-ID: XVER-006 — Role-based mapping remitter vs beneficiary in DB
+Priority: High
+Pre-conditions:
+- DB accessible
+Test Data:
+- Distinct values in both roles
+Steps:
+- When POSTing
+- Then tx_participants rows have role labels and correct columns per role
+Expected Result:
+- Correct mapping
+Post-conditions:
+- Persisted
+Affected Tables:
+- tx_participants
+Tags:
+- Cross-Verification, Persistence
+================================================================================
+TC-ID: XVER-007 — Reason code vs payment purpose compatibility
+Priority: Medium
+Pre-conditions:
+- Business rules defined
+Test Data:
+- reason_code=SAL999 with remittance_purpose "Salary"
+Steps:
+- When POSTing
+- Then combination accepted per rules; otherwise 422 business rule violation
+Expected Result:
+- Deterministic behavior
+Post-conditions:
+- Persisted or rejected
+Affected Tables:
+- transactions
+Tags:
+- Cross-Verification, BusinessRules
+================================================================================
+TC-ID: XVER-008 — Correlation-ID echoes and log trace continuity
+Priority: Medium
+Pre-conditions:
+- Logging/Tracing enabled
+Test Data:
+- X-Correlation-ID header UUID
+Steps:
+- When POSTing
+- Then response echoes header; logs include the same ID through MNI call
+Expected Result:
+- Trace continuity
+Post-conditions:
+- Logs contain trace
+Affected Tables:
+- n/a
+Tags:
+- Cross-Verification, Observability

@@ -1,0 +1,252 @@
+FUNCTIONAL TEST CASES — POST /transactions (PAYOUT via Astra)
+Format
+- Each test case is a block with consistent sections.
+- Steps use Gherkin-style bullets.
+- Separator lines improve readability.
+
+================================================================================
+TC-ID: FUNC-001 — Happy path MYM→MNI with minimal non-UAE aux
+Priority: High
+Pre-conditions:
+- Valid Authorization with scope payouts:create
+- Idempotency-Key unused
+- MNI available
+Test Data:
+- beneficiary_id=290
+- debit_currency=USD; debit_amount=125.00
+- credit_currency=GBP; reason_code=SAL999
+- additional_details.tx.remittance_purpose="Goods trade"
+Steps:
+- Given a valid POST payload from MYM with non-empty tx.remittance_purpose and optional aux fields empty
+- When the request is sent to POST /transactions
+- Then the API returns 201 Created with transaction_id and status pending
+- And the forwarded payload to MNI contains additional_details.tx.remittance_purpose only (no empty keys)
+Expected Result:
+- Transaction created; DB rows inserted as applicable; MNI receives pruned aux
+Post-conditions:
+- transactions: 1 row (remittance_purpose set)
+- tx_participants: none (since no participant data)
+Affected Tables:
+- transactions (remittance_purpose)
+- tx_participants (n/a)
+Tags:
+- Functional, Routing, Pruning
+================================================================================
+TC-ID: FUNC-002 — Happy path MNet→MNI typical payload with remitter and beneficiary details
+Priority: High
+Pre-conditions:
+- Valid Authorization; routing configured MNet→MNI
+Test Data:
+- tx.remittance_purpose
+- remitter.participant: full address, DOB, ID
+- beneficiary.participant: email, mobile, ID
+- reason_code=SAL999
+Steps:
+- Given a valid POST payload from MNet containing tx, remitter.participant, beneficiary.participant
+- When the request is sent
+- Then 201 Created with transaction_id
+- And all non-empty aux fields appear under additional_details, others omitted
+- And tx_participants has role='remitter' and role='beneficiary' rows with mapped columns
+Expected Result:
+- All fields persisted and forwarded correctly; pruned empties excluded
+Post-conditions:
+- transactions: 1 row
+- tx_participants: 2 rows (remitter, beneficiary)
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Functional, Persistence
+================================================================================
+TC-ID: FUNC-003 — UAE corridor requires tx.payment_purpose
+Priority: High
+Pre-conditions:
+- Corridor=UAE payout (e.g., credit_currency=AED or route tag "UAE")
+- Feature flag enabled if applicable
+Test Data:
+- tx.payment_purpose present and non-empty
+- tx.remittance_purpose provided
+Steps:
+- Given a UAE payout payload including tx.payment_purpose
+- When POSTing the request
+- Then 201 Created and response echoes payment_purpose in additional_details.tx
+- And MNI forward shows payment_purpose present
+Expected Result:
+- Accepted; presence validated
+Post-conditions:
+- transactions.payment_purpose set
+Affected Tables:
+- transactions
+Tags:
+- Functional, Corridor, Validation
+================================================================================
+TC-ID: FUNC-004 — UAE corridor missing payment_purpose is rejected
+Priority: High
+Pre-conditions:
+- UAE payout routing
+Test Data:
+- payment_purpose omitted
+Steps:
+- Given a UAE payout payload without tx.payment_purpose
+- When the request is submitted
+- Then 422 Unprocessable Entity with error field path tx.payment_purpose required
+Expected Result:
+- Clear 422 with JSON pointer
+Post-conditions:
+- No DB inserts
+Affected Tables:
+- none
+Tags:
+- Functional, Validation
+================================================================================
+TC-ID: FUNC-005 — India corridor requires IFSC only when corridor=IN
+Priority: High
+Pre-conditions:
+- Corridor India
+Test Data:
+- beneficiary.bank.additional_details.ifsc_code valid; other bank codes absent
+Steps:
+- Given a payout to India corridor with beneficiary bank IFSC set
+- When posting the payload
+- Then 201 and MNI forward includes bank.ifsc_code only
+Expected Result:
+- Accepted and correctly scoped bank key
+Post-conditions:
+- tx_participants.bank_additional_details.ifsc_code set (beneficiary)
+Affected Tables:
+- tx_participants (beneficiary)
+Tags:
+- Functional, Corridor
+================================================================================
+TC-ID: FUNC-006 — US corridor requires ABA code; others omitted
+Priority: High
+Pre-conditions:
+- Corridor USA
+Test Data:
+- aba_code valid (9-digit); other codes absent
+Steps:
+- Given a US payout payload with only aba_code
+- When sent
+- Then 201 and forward includes only aba_code under bank additional_details
+Expected Result:
+- Correct bank code inclusion
+Post-conditions:
+- ABA stored for beneficiary
+Affected Tables:
+- tx_participants (beneficiary)
+Tags:
+- Functional, Corridor
+================================================================================
+TC-ID: FUNC-007 — Australia corridor with BSB
+Priority: Medium
+Pre-conditions:
+- Corridor AU
+Test Data:
+- bsb_code 6 digits
+Steps:
+- Given an AU payout with bsb_code
+- When posting
+- Then 201 and forward includes bsb_code only
+Expected Result:
+- Success
+Post-conditions:
+- bsb_code stored
+Affected Tables:
+- tx_participants (beneficiary)
+Tags:
+- Functional, Corridor
+================================================================================
+TC-ID: FUNC-008 — Mexico corridor with CLABE
+Priority: Medium
+Pre-conditions:
+- Corridor MX
+Test Data:
+- clabe_code 18 digits
+Steps:
+- Given a MX payout with clabe_code
+- When posting
+- Then 201 and forward includes clabe_code only
+Expected Result:
+- Success
+Post-conditions:
+- clabe_code stored
+Affected Tables:
+- tx_participants (beneficiary)
+Tags:
+- Functional, Corridor
+================================================================================
+TC-ID: FUNC-009 — Unknown aux keys are rejected with clear message
+Priority: High
+Pre-conditions:
+- Validation strict mode ON
+Test Data:
+- additional_details.beneficiary.personal.unknown_key="x"
+Steps:
+- Given a payload containing an unknown aux key
+- When posting
+- Then 400/422 with error "unknown key" and JSON pointer path
+Expected Result:
+- Clear error; nothing stored
+Post-conditions:
+- No inserts
+Affected Tables:
+- none
+Tags:
+- Functional, Strictness
+================================================================================
+TC-ID: FUNC-010 — Non-empty policy prunes blanks and nulls before forwarding
+Priority: High
+Pre-conditions:
+- Pruning enabled
+Test Data:
+- Several aux keys set to "", null, or whitespace
+Steps:
+- Given a payload with some aux values empty or null
+- When posting
+- Then response 201 and forward excludes those keys entirely
+Expected Result:
+- Keys pruned in forwarded payload and DB set to NULL/not set
+Post-conditions:
+- Only non-empty fields persisted
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Functional, Pruning
+================================================================================
+TC-ID: FUNC-011 — Hard-coded casing for keys enforced
+Priority: Medium
+Pre-conditions:
+- Case-sensitive key names
+Test Data:
+- "Remittance_Purpose" instead of "remittance_purpose"
+Steps:
+- Given payload with wrong-cased key
+- When posting
+- Then 422 unknown key casing error
+Expected Result:
+- Reject incorrect casing
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Functional, Validation
+================================================================================
+TC-ID: FUNC-012 — Correct persistence mapping for both participant roles
+Priority: High
+Pre-conditions:
+- DB available; auditing enabled
+Test Data:
+- Full remitter and beneficiary data
+Steps:
+- Given a valid payload with full remitter and beneficiary data
+- When posting
+- Then DB shows two rows in tx_participants with role values and mapped columns populated
+- And transactions row contains tx.* fields
+Expected Result:
+- Mapping verified
+Post-conditions:
+- Rows created
+Affected Tables:
+- transactions; tx_participants (role='remitter','beneficiary')
+Tags:
+- Functional, Persistence

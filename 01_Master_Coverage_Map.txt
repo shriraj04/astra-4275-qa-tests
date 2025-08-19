@@ -1,0 +1,105 @@
+MASTER COVERAGE MAP — POST /transactions (PAYOUT)
+Plain-English summary of what we validate and where it is stored.
+
+Scope
+- Sources: MYM, MNet → Astra → MNI/processors (Revolut/Freemarket/ClearJunction)
+- Focus: aux schema allowed keys only, ignore/prune empties, UAE payment_purpose, corridor bank codes, and DB mapping
+
+================================================================================
+Top-level Request Fields
+- beneficiary_id — Required → transactions.beneficiary_id (check missing/type)
+- debit_currency — ISO 4217 → transactions.debit_currency (check code/case)
+- debit_amount — Decimal(?,2) > 0 → transactions.debit_amount (check scale/negative)
+- credit_currency — ISO 4217 → transactions.credit_currency (check invalid)
+- credit_amount — Optional unless corridor requires → transactions.credit_amount
+- reason_code — From catalog → transactions.reason_code (check unknown)
+- payment_reference — Optional, trimmed, length-checked
+- additional_details — Object with: tx, remitter.participant, beneficiary.participant, beneficiary.bank.additional_details
+
+================================================================================
+Aux Schema — Only these keys are allowed
+additional_details.tx
+- remittance_purpose — Required, non-empty → transactions.remittance_purpose; forwarded
+- payment_purpose — UAE only → transactions.payment_purpose; forwarded for UAE
+
+additional_details.remitter.participant
+- city, address, state, zipcode, date_of_birth, id_type, id_number, source_of_funds → tx_participants (role=remitter), non-empty only
+
+additional_details.beneficiary.participant
+- email, mobile, id_type, id_number, zipcode, city, address, state, industry_id, relationship → tx_participants (role=beneficiary), non-empty only
+
+additional_details.beneficiary.bank.additional_details (corridor-specific)
+- ifsc_code (IN), aba_code (US), bsb_code (AU), clabe_code (MX) — exactly one based on corridor → beneficiary bank info (JSON or columns)
+
+Unknown/Extraneous Keys Policy
+- Strict: 422 with JSON pointer
+- Lenient: silently ignore (not stored/forwarded)
+
+Non-Empty Policy
+- Null/empty/whitespace-only values are pruned (not stored/forwarded)
+
+================================================================================
+Validation Rules
+- Currencies uppercase ISO; only supported pairs
+- Amount numeric, max 2 decimals, > 0; min 0.01; corridor max if any
+- Enums: IDT001-*, RSxxx, SOFxxx (case-sensitive)
+- DOB: YYYY-MM-DD, not future; age bounds if any
+- Email basics; mobile E.164; zipcode per locale
+- Bank codes: IFSC [A-Z]{4}0[0-9A-Z]{6}; ABA 9-digit with checksum; BSB 6-digit; CLABE 18-digit with checksum
+- UAE requires tx.payment_purpose (non-empty)
+
+================================================================================
+Corridor Derivation & Routing
+- Based on credit_currency and/or beneficiary country; server decides
+- Corridor sets the bank code type and the processor (not client-controlled)
+
+================================================================================
+Persistence Mapping
+transactions
+- id, beneficiary_id, debit_currency, debit_amount, credit_currency, credit_amount, reason_code, payment_reference,
+  remittance_purpose, payment_purpose, api_version, created_at, created_by, source_system, correlation_id, status
+
+tx_participants
+- transaction_id (FK), role ('remitter'|'beneficiary'), city, address, state, zipcode, date_of_birth,
+  id_type, id_number, source_of_funds, email, mobile, industry_id, relationship, bank_additional_details (JSON?)
+
+idempotency_store
+- idempotency_key, request_hash, response_code, transaction_id, created_at, ttl
+
+integration_outbox
+- transaction_id, destination='MNI', body JSON, created_at, status
+
+================================================================================
+Headers & Meta
+- Authorization: Bearer with payouts:create scope
+- Idempotency-Key: required; same body replay returns cached result; different body is a conflict
+- Content-Type/Accept: application/json; charset=utf-8
+- X-Correlation-ID: required or generated; echoed and propagated downstream
+- Caching: responses no-store; Vary for Accept/Encoding
+- Compression: gzip supported
+
+================================================================================
+Test Suites Traceability
+- Functional: pruning, mapping, corridor rules, UAE requirement, persistence
+- Negative: missing keys, types, format, unknown keys
+- Security: auth, injection, PII redaction, replay
+- Performance: size, concurrency, back-pressure, gzip
+- Usability/Docs: completeness and error catalog
+- Boundary: min/max, Unicode, trimming, leap, amounts
+- Cross-Verification: DB parity, mapping, traceability
+- CORS/Preflight: OPTIONS, allowed methods/headers/origins
+- Versioning: v0 vs v1 behavior, deprecation
+- Content-Type & Encoding: media-type, charset, gzip, parser
+- Reliability & Ops: idempotency, timeouts, circuit breaker, DLQ, observability
+- Data Matrix: field examples
+- Payload Permutations: scenario payloads
+- Headers & Meta: header semantics
+- Backend Verification: DB/log/outbox checks
+- N8N Workflow: node-level tests
+
+Open Questions (to finalize)
+- Strict vs lenient unknown key policy?
+- Full enum catalogs for codes (IDT/SOF/RS/etc.)?
+- Corridor derivation algorithm and defaults?
+- Exact DB columns & types (JSON vs flattened)?
+- UAE payment_purpose — full list, validation rules?

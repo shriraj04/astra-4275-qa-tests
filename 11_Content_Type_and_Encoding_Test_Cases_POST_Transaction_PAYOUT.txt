@@ -1,0 +1,184 @@
+CONTENT-TYPE & ENCODING TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; transport-level behaviors; separators.
+
+================================================================================
+TC-ID: CT-001 — Content-Type must be application/json
+Priority: High
+Pre-conditions:
+- API server
+Test Data:
+- Content-Type: text/plain
+Steps:
+- When POSTing with text/plain
+- Then 415 Unsupported Media Type
+Expected Result:
+- Reject non-JSON
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- ContentType
+================================================================================
+TC-ID: CT-002 — Accept header negotiation for JSON
+Priority: Medium
+Pre-conditions:
+- API server
+Test Data:
+- Accept: application/json
+Steps:
+- When POSTing with proper Accept
+- Then 201 and JSON response
+Expected Result:
+- Success
+Post-conditions:
+- Transaction created
+Affected Tables:
+- transactions
+Tags:
+- ContentType
+================================================================================
+TC-ID: CT-003 — Charset variations
+Priority: Medium
+Pre-conditions:
+- UTF-8 default
+Test Data:
+- Content-Type: application/json; charset=utf-8
+Steps:
+- When POSTing
+- Then accepted; other charsets rejected or transcoded per policy
+Expected Result:
+- Deterministic behavior
+Post-conditions:
+- Normal
+Affected Tables:
+- n/a
+Tags:
+- Encoding
+================================================================================
+TC-ID: CT-004 — UTF-8 BOM handling
+Priority: Low
+Pre-conditions:
+- Parser supports BOM
+Test Data:
+- JSON with BOM
+Steps:
+- When POSTing
+- Then accepted; content parsed correctly
+Expected Result:
+- Success
+Post-conditions:
+- Normal
+Affected Tables:
+- n/a
+Tags:
+- Encoding
+================================================================================
+TC-ID: CT-005 — Gzip compressed request
+Priority: Medium
+Pre-conditions:
+- Content-Encoding: gzip supported
+Test Data:
+- Same payload compressed
+Steps:
+- When POSTing with gzip
+- Then 201 and server decompresses; response may be gzip if client supports
+Expected Result:
+- Success
+Post-conditions:
+- Transaction created
+Affected Tables:
+- transactions
+Tags:
+- Compression
+================================================================================
+TC-ID: CT-006 — Malformed JSON
+Priority: High
+Pre-conditions:
+- Parser strict
+Test Data:
+- Truncated JSON body
+Steps:
+- When POSTing
+- Then 400 Bad Request with parse error; no PII in message
+Expected Result:
+- Reject
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Parser
+================================================================================
+TC-ID: CT-007 — Content-Length mismatch
+Priority: Medium
+Pre-conditions:
+- HTTP stack
+Test Data:
+- Incorrect Content-Length header
+Steps:
+- When POSTing
+- Then 400 and connection closed
+Expected Result:
+- Reject safely
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Transport
+================================================================================
+TC-ID: CT-008 — Chunked transfer anomalies
+Priority: Low
+Pre-conditions:
+- Supports chunked
+Test Data:
+- Irregular chunk boundaries
+Steps:
+- When POSTing
+- Then server handles gracefully or rejects with 400
+Expected Result:
+- Stable behavior
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Transport
+================================================================================
+TC-ID: CT-009 — Caching headers for POST
+Priority: Low
+Pre-conditions:
+- Cache policy
+Test Data:
+- n/a
+Steps:
+- When POSTing
+- Then response includes Cache-Control: no-store and appropriate Vary headers; not cached
+Expected Result:
+- No caching of responses with PII
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Caching, Security
+================================================================================
+TC-ID: CT-010 — Duplicate JSON keys behavior
+Priority: Low
+Pre-conditions:
+- Parser behavior defined
+Test Data:
+- Duplicate remittance_purpose keys
+Steps:
+- When POSTing
+- Then reject with 400 or last-wins with warning; document behavior
+Expected Result:
+- Deterministic
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Parser

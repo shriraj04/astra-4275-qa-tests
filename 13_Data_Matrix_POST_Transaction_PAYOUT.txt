@@ -1,0 +1,182 @@
+DATA MATRIX — Field-wise Valid/Invalid Examples (plaintext)
+Format
+- For each field: Valid samples, Invalid samples, Locale/encoding edges.
+- Keep examples compact and realistic.
+
+================================================================================
+Field: tx.remittance_purpose
+Valid:
+- "Goods trade"
+- "Salary payment"
+- "Invoice #12345 settlement"
+- "فواتير" (Arabic)
+Invalid:
+- "" (empty)
+- "   " (whitespace)
+- >256 chars
+- Control characters (e.g., \u0000) if disallowed
+
+================================================================================
+Field: tx.payment_purpose (UAE only)
+Valid:
+- "For internal use"
+- "Family support"
+Invalid:
+- Missing in UAE corridor
+- Empty/whitespace-only
+
+================================================================================
+Field: remitter.participant.date_of_birth
+Valid:
+- "1985-12-01"
+- "19.02.2001" (if accepted)
+- "2000-02-29" (leap day)
+Invalid:
+- "2100-01-01" (future)
+- "2001-02-29" (invalid date)
+- "12/31/1980" (if not accepted format)
+
+================================================================================
+Field: identification.type (both roles)
+Valid:
+- "IDT001-Passport"
+- "IDT002-Voter ID"
+Invalid:
+- "passport" (not in enum)
+- "idt001-passport" (wrong case)
+
+================================================================================
+Field: identification.number (both roles)
+Valid:
+- "A1234567"
+- "9005577"
+Invalid:
+- "" empty
+- "  " whitespace
+- >64 chars
+
+================================================================================
+Field: remitter.participant.source_of_funds
+Valid:
+- "SOF001-Investment"
+- "SOF002-Salary"
+Invalid:
+- "Savings" (if enum required)
+
+================================================================================
+Field: beneficiary.participant.email
+Valid:
+- "john+tests@example.com"
+- "用户@例子.广告" (IDN, if supported)
+Invalid:
+- "john@@example..com"
+- "no-at-symbol"
+- >254 chars
+
+================================================================================
+Field: beneficiary.participant.mobile
+Valid:
+- "+12025550123"
+- "+442071838750"
+Invalid:
+- "0044-12345-abc"
+- "+1" (too short)
+- Strings with spaces if not normalized
+
+================================================================================
+Field: beneficiary.participant.address.* (city/state/zipcode/address)
+Valid:
+- City: "Miami"; State: "FL"; Zip: "33101"; Address: "123 Main St, Apt 5"
+Invalid:
+- Empty/whitespace-only
+- Zip invalid for locale (e.g., US zip letters)
+
+================================================================================
+Field: beneficiary.participant.industry_id
+Valid:
+- "237-Miners"
+- "101-IT Services" (if enum)
+Invalid:
+- Unknown code not in list
+
+================================================================================
+Field: beneficiary.participant.relationship
+Valid:
+- "RS001-Brother"
+- "RS010-Spouse"
+Invalid:
+- Free text "cousin" (if not in enum)
+
+================================================================================
+Field: beneficiary.bank.additional_details.ifsc_code (India)
+Valid:
+- "HDFC0001234" (pattern [A-Z]{4}0[0-9A-Z]{6})
+Invalid:
+- "hdfc0001234" (lowercase)
+- "HDFC01234" (wrong length)
+
+================================================================================
+Field: beneficiary.bank.additional_details.aba_code (USA)
+Valid:
+- "021000021" (9-digit with checksum)
+Invalid:
+- "02100002X" (non-digit)
+- "12345678" (8 digits)
+
+================================================================================
+Field: beneficiary.bank.additional_details.bsb_code (Australia)
+Valid:
+- "062000"
+Invalid:
+- "62000" (5 digits)
+- "0620000" (7 digits)
+
+================================================================================
+Field: beneficiary.bank.additional_details.clabe_code (Mexico)
+Valid:
+- "002010077777777771" (18 digits with checksum)
+Invalid:
+- "00201007777777777" (17 digits)
+- Contains letters
+
+================================================================================
+Field: debit_amount / credit_amount
+Valid:
+- "125"
+- "90.00"
+- "0.01"
+Invalid:
+- "0.0001" (scale > 2)
+- "-1" (negative)
+- "NaN" (non-numeric)
+
+================================================================================
+Field: debit_currency / credit_currency
+Valid:
+- "USD", "GBP", "AED", "INR", "MXN", "AUD"
+Invalid:
+- "USDX" (not ISO 4217)
+- "usd" (wrong case if strict)
+
+================================================================================
+Field: reason_code
+Valid:
+- "SAL999" (if in catalog)
+Invalid:
+- Unknown code
+
+================================================================================
+Extraneous or Unknown Keys
+Expected Handling:
+- Strict mode: 422 unknown key
+- Lenient mode: silently ignored (not persisted or forwarded)
+
+================================================================================
+Type Mismatches
+- Scalars expected but arrays/objects provided (e.g., email: ["a@x.com"]) → 422 type error
+- Numbers provided as strings acceptable if parser coerces, else 422
+
+================================================================================
+Locale/Encoding Edge Cases
+- Non-Latin scripts in names/addresses allowed if UTF-8
+- Normalize NFC vs NFD; compare equality appropriately

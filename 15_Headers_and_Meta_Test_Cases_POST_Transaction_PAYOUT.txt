@@ -1,0 +1,134 @@
+HEADERS & META TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; header semantics; separators.
+
+================================================================================
+TC-ID: HEAD-001 — Idempotency-Key required and unique per logical request
+Priority: High
+Pre-conditions:
+- Idempotency enabled
+Test Data:
+- Missing vs present Idempotency-Key; duplicate key reuse with same and different bodies
+Steps:
+- When POSTing without Idempotency-Key
+- Then 400/422 specifying header required
+- When POSTing with Idempotency-Key: key-123 and body A
+- Then 201 Created
+- When POSTing again with Idempotency-Key: key-123 and body A
+- Then 200/201 replayed response without duplicate creation
+- When POSTing with Idempotency-Key: key-123 and body B
+- Then 409/422 idempotency conflict
+Expected Result:
+- Exactly-once; conflict on different body
+Post-conditions:
+- Single transaction persists
+Affected Tables:
+- transactions
+Tags:
+- Headers, Idempotency
+================================================================================
+TC-ID: HEAD-002 — Authorization header Bearer token with correct scopes
+Priority: High
+Pre-conditions:
+- Auth server
+Test Data:
+- Valid vs expired vs insufficient scope tokens
+Steps:
+- Then valid returns 201; expired returns 401; insufficient scope returns 403
+Expected Result:
+- Correct auth behavior
+Post-conditions:
+- Only authorized requests create rows
+Affected Tables:
+- transactions
+Tags:
+- Headers, Security
+================================================================================
+TC-ID: HEAD-003 — Content-Type and charset
+Priority: High
+Pre-conditions:
+- Server validation
+Test Data:
+- Content-Type variations
+Steps:
+- When Content-Type=application/json; charset=utf-8
+- Then 201
+- When Content-Type missing or text/plain
+- Then 415 Unsupported Media Type
+Expected Result:
+- Enforced
+Post-conditions:
+- None for invalid
+Affected Tables:
+- none
+Tags:
+- Headers, ContentType
+================================================================================
+TC-ID: HEAD-004 — Accept and response content negotiation
+Priority: Medium
+Pre-conditions:
+- JSON default
+Test Data:
+- Accept: application/json vs */*
+Steps:
+- Then server returns JSON and correct Content-Type
+Expected Result:
+- JSON
+Tags:
+- Headers
+================================================================================
+TC-ID: HEAD-005 — Correlation/Request ID propagation
+Priority: Medium
+Pre-conditions:
+- Logging/tracing
+Test Data:
+- X-Correlation-ID: UUID
+Steps:
+- When POSTing with correlation ID
+- Then response echoes the same value; logs and downstream calls include it
+Expected Result:
+- Trace continuity
+Tags:
+- Headers, Observability
+================================================================================
+TC-ID: HEAD-006 — Caching headers for POST disallow caching
+Priority: Low
+Pre-conditions:
+- Cache policy
+Test Data:
+- None
+Steps:
+- When POST completes
+- Then response contains Cache-Control: no-store, Pragma: no-cache
+- And sensitive headers not exposed via CORS
+Expected Result:
+- Not cacheable
+Tags:
+- Headers, Security
+================================================================================
+TC-ID: HEAD-007 — Compression negotiation
+Priority: Low
+Pre-conditions:
+- gzip enabled
+Test Data:
+- Accept-Encoding: gzip; Content-Encoding: gzip
+Steps:
+- When sending gzip request
+- Then server decompresses and may return gzip if client accepts
+Expected Result:
+- Success without corruption
+Tags:
+- Headers, Compression
+================================================================================
+TC-ID: HEAD-008 — Date and Retry-After headers present on 429/503
+Priority: Low
+Pre-conditions:
+- Rate limits and circuit breaker
+Test Data:
+- Trigger 429 and 503
+Steps:
+- Then responses include standard headers (Date, Retry-After) and do not leak PII
+Expected Result:
+- Good operational hygiene
+Tags:
+- Headers, Operations

@@ -1,0 +1,38 @@
+NON-FUNCTIONAL NOTES — POST /transactions (PAYOUT)
+Format
+- Concise checklists under each theme; separators.
+
+================================================================================
+Performance
+- SLOs: p50 100ms, p95 300ms, p99 800ms (app layer); availability 99.9%.
+- Throughput: 100 TPS steady, 300 TPS burst; JSON up to 64KB.
+- Back-pressure: timeout to MNI 2s; retries with jitter; graceful 202/queue when degraded.
+
+================================================================================
+Security & GDPR/PII
+- Mask PII in logs/errors: id_number, email, mobile, address, DOB.
+- Least privilege tokens; rotation and audit.
+- Rate limits per tenant and IP; 429 with Retry-After.
+
+================================================================================
+Observability
+- Structured logs: correlation_id, route, tenancy, idempotency hash, result, duration, downstream_latency.
+- Metrics: request_total, success_total, error_total by type, latency histograms, queue_depth.
+- Tracing: propagate correlation to MNI/processor; span tags for corridor and processor.
+
+================================================================================
+Idempotency & Retries
+- Header required; body hash pinned; reject mismatched replays.
+- Store idempotency records with TTL; cleanup job.
+- Retry on 5xx/timeout only; never on 4xx.
+
+================================================================================
+Versioning
+- X-API-Version default v1; legacy v0 supports personal alias mapping if enabled.
+- Deprecation headers: Deprecation, Sunset, Link.
+
+================================================================================
+Documentation & DX
+- Canonical aux schema with exact keys; corridor rules and UAE requirement.
+- Error catalog with JSON pointers; examples per corridor/processor.
+- Quick start with sample payloads and curl examples.

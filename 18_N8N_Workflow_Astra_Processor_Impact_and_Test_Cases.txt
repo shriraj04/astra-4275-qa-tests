@@ -1,0 +1,95 @@
+N8N WORKFLOW IMPACT & TEST CASES — LOGIC - Astra Processor (PAYOUT)
+Format
+- Impact analysis, configuration, test cases, regression, rollout, monitoring; separators.
+
+Overview
+- Existing n8n workflow: "LOGIC - Astra Processor" integrates Astra sources (MYM/MNet) to MNI for PAYOUT transactions.
+- Impact: Aux object, hard-coded keys, non-empty pruning, UAE payment_purpose, corridor-specific bank codes, headers/idempotency/correlation.
+
+================================================================================
+Potentially Impacted Nodes (rename as per your canvas)
+- Trigger: Event/schedule initiates PAYOUT.
+- Prepare Payload (Set/Function): Build additional_details.*; enforce key names; omit empties.
+- Corridor Switch: Attach corridor-specific bank code only for matching corridor.
+- HTTP Request: POST /transactions — headers Authorization, Content-Type, Accept, Idempotency-Key, X-Correlation-ID, optional X-API-Version.
+- Error Handler: Branch for 4xx/5xx with redacted messaging and retry guard.
+- Retry/Backoff: Exponential backoff for 5xx/timeout; no retry on 4xx.
+- Logger/Notifier: Structured logs; optional Slack/Email notifications.
+
+================================================================================
+Configuration Requirements
+- Credentials: OAuth2/Bearer token for Astra API; scope payouts:create.
+- Env vars: API_BASE_URL, IDP_TOKEN, STRICT_MODE, UAE_REQUIRE_PAYMENT_PURPOSE, VERSION_HEADER.
+- Headers: Content-Type: application/json; charset=utf-8; Accept: application/json; Idempotency-Key per execution; X-Correlation-ID per run.
+- Pruning: Remove null/empty/whitespace-only fields from additional_details prior to POST.
+
+================================================================================
+Manual Test Cases (n8n)
+TC-ID: N8N-001 — Payload builder enforces hard-coded keys and prunes empties (High)
+Pre-conditions: Workflow updated
+Test Data: Some optional fields empty/null/whitespace
+Steps: Run workflow; inspect outgoing body; verify allowed keys only and no empties
+Expected: 201; no unknown keys
+
+TC-ID: N8N-002 — UAE requires tx.payment_purpose (High)
+Pre-conditions: UAE route; flag enabled
+Steps: Execute without payment_purpose → 422; with payment_purpose → 201
+Expected: Correct branching
+
+TC-ID: N8N-003 — Corridor Switch injects only relevant bank code (High)
+Steps: IN/US/AU/MX runs; verify exclusivity
+Expected: Only corridor-relevant code present
+
+TC-ID: N8N-004 — Idempotency-Key stable across retries (High)
+Steps: Force first 500; retry; same key
+Expected: Exactly-once
+
+TC-ID: N8N-005 — Idempotency conflict for same key with changed body (High)
+Steps: Reuse key with modified body
+Expected: 409/422; stop
+
+TC-ID: N8N-006 — Authorization handling and token refresh (High)
+Steps: Expired token flow; then valid token
+Expected: Robust auth
+
+TC-ID: N8N-007 — Correlation ID generated and propagated (Medium)
+Steps: Verify header and logs echo
+Expected: Traceable
+
+TC-ID: N8N-008 — Non-JSON Content-Type rejected (Medium)
+Steps: Guard forces application/json; misconfig → 415 path
+Expected: Guard effective
+
+TC-ID: N8N-009 — Error redaction on 4xx (High)
+Steps: Trigger 422 with PII; logs/alerts masked
+Expected: No raw PII
+
+TC-ID: N8N-010 — Version header conditional behavior (Medium)
+Steps: v1 participant vs v0 personal alias (if flag enabled)
+Expected: Versioned behavior
+
+TC-ID: N8N-011 — Throughput control avoids 429 (Medium)
+Steps: Pace requests; no throttling
+Expected: No 429
+
+TC-ID: N8N-012 — Retry policy excludes 4xx (Medium)
+Steps: 422 response → no retry
+Expected: Correct retries
+
+================================================================================
+Regression Checklist
+- Validate route variants used by MNet: "MNI - PAYOUT - SEPA", "MNI - PAYOUT - LOCAL", etc.
+- Test both sources: MYM and MNet.
+- Confirm downstream parity: what n8n sends equals validated payload minus pruned empties.
+
+================================================================================
+Rollout & Backout Plan
+- Version the workflow; export JSON before changes.
+- Deploy to staging; run N8N-001..012.
+- Canary in production for limited tenants.
+- Rollback by re-importing previous version if errors spike.
+
+================================================================================
+Monitoring
+- Execution metrics; alert on error rate, 5xx, 4xx spikes, retry counts.
+- Log headers: correlation_id, idempotency_key hash (not raw), route, status, duration.

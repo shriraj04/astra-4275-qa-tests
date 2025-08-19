@@ -1,0 +1,149 @@
+PERFORMANCE TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; measurable expectations; separators.
+
+================================================================================
+TC-ID: PERF-001 — Maximal optional aux payload size
+Priority: High
+Pre-conditions:
+- Perf env; metrics enabled
+Test Data:
+- All optional aux fields populated with max length; compressed/uncompressed
+Steps:
+- When POSTing a maximal payload
+- Then p95 latency within SLO (e.g., < 300ms app tier) and total < downstream SLO
+Expected Result:
+- Within SLO; no validator timeouts
+Post-conditions:
+- Transaction created
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Performance, Size
+================================================================================
+TC-ID: PERF-002 — High concurrency with unique idempotency keys
+Priority: High
+Pre-conditions:
+- 100 parallel clients
+Test Data:
+- 100 unique Idempotency-Key values
+Steps:
+- When firing 100 concurrent POSTs
+- Then success rate >= 99% and no deadlocks; DB connections stable
+Expected Result:
+- Scales horizontally
+Post-conditions:
+- 100 transactions inserted
+Affected Tables:
+- transactions
+Tags:
+- Performance, Concurrency
+================================================================================
+TC-ID: PERF-003 — Same idempotency key across retries
+Priority: High
+Pre-conditions:
+- Idempotency enabled
+Test Data:
+- 1 Idempotency-Key across 5 retries
+Steps:
+- Given a transient failure on first attempt
+- When retrying with same key
+- Then server returns same successful response without double-creating
+Expected Result:
+- Exactly-once semantics
+Post-conditions:
+- 1 transaction
+Affected Tables:
+- transactions
+Tags:
+- Performance, Idempotency
+================================================================================
+TC-ID: PERF-004 — Downstream back-pressure from MNI
+Priority: High
+Pre-conditions:
+- MNI slowed to 2s response
+Test Data:
+- Typical payload
+Steps:
+- When posting during downstream slowness
+- Then application applies timeouts/backoff and returns 202/queued or 504 as designed
+Expected Result:
+- Graceful degradation
+Post-conditions:
+- Queued or failed per policy
+Affected Tables:
+- transactions
+Tags:
+- Performance, Resilience
+================================================================================
+TC-ID: PERF-005 — Validator CPU spike with many fields
+Priority: Medium
+Pre-conditions:
+- Profiling enabled
+Test Data:
+- Payload with near-max lengths and Unicode
+Steps:
+- When posting
+- Then CPU usage remains within thresholds; no GC pauses causing timeouts
+Expected Result:
+- Stable performance
+Post-conditions:
+- Normal
+Affected Tables:
+- n/a
+Tags:
+- Performance
+================================================================================
+TC-ID: PERF-006 — Gzip request/response impact
+Priority: Low
+Pre-conditions:
+- gzip enabled
+Test Data:
+- Same payload with and without gzip
+Steps:
+- When posting with Content-Encoding: gzip
+- Then reduced bandwidth; latency overhead acceptable
+Expected Result:
+- Acceptable tradeoff
+Post-conditions:
+- Normal
+Affected Tables:
+- n/a
+Tags:
+- Performance, Compression
+================================================================================
+TC-ID: PERF-007 — Large error payloads do not bloat
+Priority: Medium
+Pre-conditions:
+- Error catalog
+Test Data:
+- Payload with many invalid fields
+Steps:
+- When posting invalid payload
+- Then 422 response limited size; errors summarized without flooding
+Expected Result:
+- Bounded response size
+Post-conditions:
+- None
+Affected Tables:
+- none
+Tags:
+- Performance, Errors
+================================================================================
+TC-ID: PERF-008 — DB write throughput under load
+Priority: High
+Pre-conditions:
+- Load test; monitoring enabled
+Test Data:
+- 1000 tx over 5 minutes
+Steps:
+- When running sustained load
+- Then insertion rate meets target; no lock contention on tx_participants
+Expected Result:
+- Meets throughput SLO
+Post-conditions:
+- Many rows created
+Affected Tables:
+- transactions, tx_participants
+Tags:
+- Performance, DB

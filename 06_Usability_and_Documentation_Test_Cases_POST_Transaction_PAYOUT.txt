@@ -1,0 +1,109 @@
+USABILITY & DOCUMENTATION TEST CASES — POST /transactions (PAYOUT)
+Format
+- Consistent sections; doc validation focus; separators.
+
+================================================================================
+TC-ID: DOC-001 — API docs list hard-coded aux keys with exact casing
+Priority: High
+Pre-conditions:
+- Docs site accessible
+Test Data:
+- n/a
+Steps:
+- When reviewing API docs
+- Then the canonical aux schema is shown with exact keys and notes on non-empty policy
+Expected Result:
+- Clear documentation
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, Docs
+================================================================================
+TC-ID: DOC-002 — Error catalog distinguishes 400 vs 422
+Priority: High
+Pre-conditions:
+- Error catalog exists
+Test Data:
+- n/a
+Steps:
+- When reviewing error catalog
+- Then missing/unknown keys map to 422; malformed JSON to 400; auth to 401/403
+Expected Result:
+- Consistency
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, Docs
+================================================================================
+TC-ID: DOC-003 — Corridor-specific examples provided
+Priority: Medium
+Pre-conditions:
+- Docs
+Test Data:
+- n/a
+Steps:
+- Then docs provide examples for IN (IFSC), US (ABA), AU (BSB), MX (CLABE), UAE payment_purpose
+Expected Result:
+- Developer clarity
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, Docs
+================================================================================
+TC-ID: DOC-004 — Field dictionary with formats and enums
+Priority: Medium
+Pre-conditions:
+- Docs
+Test Data:
+- n/a
+Steps:
+- Then each field documents format, length, allowed enums and persistence mapping
+Expected Result:
+- Complete reference
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, Docs
+================================================================================
+TC-ID: DOC-005 — Clear guidance on idempotency and retries
+Priority: Medium
+Pre-conditions:
+- Docs
+Test Data:
+- n/a
+Steps:
+- Then docs specify Idempotency-Key requirements and conflict semantics
+Expected Result:
+- Predictable behavior
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, Docs
+================================================================================
+TC-ID: DOC-006 — Developer experience: error messages actionable
+Priority: Medium
+Pre-conditions:
+- Sandbox
+Test Data:
+- Invalid payloads
+Steps:
+- When sending invalid payloads
+- Then error messages include JSON pointers to fields and remediation tips
+Expected Result:
+- Helpful errors
+Post-conditions:
+- n/a
+Affected Tables:
+- n/a
+Tags:
+- Usability, DX
